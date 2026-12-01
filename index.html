@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Particle Rose</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; cursor: pointer; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// Drawing area (design coordinates)
+const VIEW = { x: 110, y: 390, w: 760, h: 940 };
+
+// [color, SVG path, faint fill strength]
+const SHAPES = [
+  // ---------- Stem ----------
+  ['g', 'M532 845 C545 905 530 1010 534 1100 C536 1170 524 1230 532 1282 Q542 1298 551 1282 C556 1220 550 1160 556 1090 C562 1000 556 910 570 845 Z', .10],
+  // ---------- Sepals ----------
+  ['g', 'M282 838 C335 815 400 815 470 862 C420 866 340 855 282 838 Z', .08],
+  ['g', 'M575 862 C640 835 705 865 748 922 C690 905 630 880 575 862 Z', .08],
+  ['g', 'M640 825 C675 780 720 758 778 768 C735 785 690 810 655 840 Z', .08],
+  // ---------- Leaves ----------
+  ['g', 'M145 1008 C215 955 320 945 370 990 C405 1025 410 1060 465 1095 C400 1095 340 1085 290 1055 C245 1030 195 1020 145 1008 Z', .08],
+  ['g', 'M455 940 C505 960 535 1000 520 1045 C510 1080 480 1090 468 1105 C440 1070 415 1050 418 1005 C420 975 440 965 455 940 Z', .08],
+  ['g', 'M515 862 C545 875 545 925 505 962 C475 940 470 890 515 862 Z', .07],
+  ['g', 'M405 1248 C400 1200 375 1160 392 1120 C410 1095 445 1100 465 1115 C490 1125 500 1135 530 1155 C500 1165 495 1200 465 1215 C440 1225 420 1228 405 1248 Z', .08],
+  // Leaf veins / branches
+  ['g', 'M170 1008 C280 1010 380 1050 468 1100', 0],
+  ['g', 'M468 1105 C470 1060 480 1000 455 950', 0],
+  ['g', 'M408 1240 C440 1180 480 1160 535 1155', 0],
+  ['g', 'M468 1100 C490 1115 515 1135 536 1150', 0],
+  ['g', 'M540 880 C525 940 495 945 480 980', 0],
+  // ---------- Rose petals (back to front) ----------
+  ['r', 'M385 520 C400 475 430 480 445 440 C480 425 510 455 550 440 C600 425 640 450 685 440 C700 470 740 485 748 525 C760 580 700 640 640 650 L440 640 C390 610 370 570 385 520 Z', .08],
+  ['r', 'M285 490 C330 465 380 475 420 505 C450 560 460 640 450 690 C380 660 300 590 285 490 Z', .09],
+  ['r', 'M420 515 C470 485 520 515 565 490 C610 470 660 500 690 525 C675 590 630 640 560 660 C490 645 430 600 420 515 Z', .08],
+  ['r', 'M485 550 C500 515 545 500 575 525 C600 550 590 600 545 625 C500 630 475 590 485 550 Z', .08],
+  ['r', 'M505 565 C530 530 570 545 565 575 C560 600 525 605 515 585', 0],
+  ['r', 'M690 560 C730 535 800 545 828 585 C835 620 820 640 825 650 C790 690 740 720 690 730 C660 660 660 600 690 560 Z', .09],
+  ['r', 'M250 620 C275 595 330 600 365 630 C410 665 430 700 440 740 C370 735 320 710 300 670 C270 665 240 645 250 620 Z', .10],
+  ['r', 'M385 565 C420 600 480 650 565 665 C640 655 700 600 715 560 C735 640 700 720 600 750 C500 755 400 690 385 565 Z', .09],
+  ['r', 'M415 670 C480 690 560 665 660 650 C690 700 650 790 575 840 C500 830 430 760 415 670 Z', .10],
+  ['r', 'M300 665 C340 700 420 695 480 735 C540 775 575 815 565 862 C500 870 420 850 380 805 C335 765 320 725 300 665 Z', .11],
+  ['r', 'M790 625 C780 700 740 775 690 815 C650 850 600 865 565 862 C590 800 610 745 665 710 C710 680 760 670 790 625 Z', .11],
+  // Petal folds
+  ['r', 'M385 565 C410 585 420 620 450 640', 0],
+  ['r', 'M300 640 C380 655 430 720 520 760', 0],
+  ['r', 'M425 765 C470 810 520 835 565 862', 0],
+  ['r', 'M440 520 C490 560 610 555 670 515', 0]
+];
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const ease = t => 1 - Math.pow(1 - t, 3);
+
+// Small glowing dot images (fast to draw)
+function makeDot(color) {
+  const d = document.createElement('canvas');
+  d.width = d.height = 32;
+  const g = d.getContext('2d');
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, color);
+  grad.addColorStop(.25, color);
+  grad.addColorStop(1, 'transparent');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  return d;
+}
+const DOTS = {
+  r: [makeDot('#ff1f55'), makeDot('#ff5c85'), makeDot('#c4083c')],
+  g: [makeDot('#35e04a'), makeDot('#8cff7a'), makeDot('#159a2e')]
+};
+
+// Create particles
+const particles = [];
+const fills = [];
+const tester = document.createElement('canvas').getContext('2d');
+const NS = 'http://www.w3.org/2000/svg';
+
+function addParticle(type, x, y, edge) {
+  // bottom blooms first, top last
+  const order = (1300 - y) / 880;
+  particles.push({
+    x, y,
+    sx: rand(VIEW.x - 200, VIEW.x + VIEW.w + 200),
+    sy: rand(VIEW.y - 200, VIEW.y + VIEW.h + 200),
+    delay: order * 2.8 + rand(0, .5),
+    size: edge ? rand(3.5, 6) : rand(3, 7),
+    alpha: edge ? rand(.45, .85) : rand(.25, .85),
+    phase: rand(0, Math.PI * 2),
+    speed: rand(1.5, 4),
+    img: DOTS[type][Math.floor(Math.random() * 3)]
+  });
+}
+
+for (const [type, d, fill] of SHAPES) {
+  const path = new Path2D(d);
+  const svgPath = document.createElementNS(NS, 'path');
+  svgPath.setAttribute('d', d);
+  const len = svgPath.getTotalLength();
+
+  // Outline dots
+  for (let l = 0; l < len; l += 3.2) {
+    const p = svgPath.getPointAtLength(l);
+    addParticle(type, p.x + rand(-2, 2), p.y + rand(-2, 2), true);
+  }
+
+  // Inner dots
+  if (fill > 0) {
+    fills.push({ type, path, fill });
+    const step = type === 'r' ? 10.5 : 8.5;
+    for (let y = VIEW.y; y < VIEW.y + VIEW.h; y += step) {
+      for (let x = VIEW.x; x < VIEW.x + VIEW.w; x += step) {
+        const px = x + rand(-step / 2, step / 2);
+        const py = y + rand(-step / 2, step / 2);
+        if (tester.isPointInPath(path, px, py)) addParticle(type, px, py, false);
+      }
+    }
+  }
+}
+
+// Floating background sparks
+const sparks = Array.from({ length: 50 }, () => ({
+  x: Math.random(), y: Math.random(), s: rand(.5, 1.6), v: rand(.005, .02), p: rand(0, 6)
+}));
+
+let W, H, dpr, scale, ox, oy;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.clientWidth;
+  H = canvas.clientHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  scale = Math.min(W / VIEW.w, H / VIEW.h) * .95;
+  ox = (W - VIEW.w * scale) / 2 - VIEW.x * scale;
+  oy = (H - VIEW.h * scale) / 2 - VIEW.y * scale;
+}
+window.addEventListener('resize', resize);
+resize();
+
+let start = performance.now();
+canvas.addEventListener('click', () => start = performance.now()); // tap to replay
+
+function animate(now) {
+  const t = Math.max(0, (now - start) / 1000);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Sparks
+  ctx.fillStyle = '#fff';
+  for (const s of sparks) {
+    const y = ((s.y - t * s.v) % 1 + 1) % 1;
+    ctx.globalAlpha = .15 + .15 * Math.sin(t * 2 + s.p);
+    ctx.fillRect(s.x * W, y * H, s.s, s.s);
+  }
+
+  // Move to rose coordinates, with a gentle sway around the stem base
+  ctx.translate(ox, oy);
+  ctx.scale(scale, scale);
+  ctx.translate(542, 1290);
+  ctx.rotate(Math.sin(t * .8) * .012);
+  ctx.translate(-542, -1290);
+
+  // Soft petal and leaf glow
+  const glow = Math.min(Math.max((t - 2.5) / 2.5, 0), 1);
+  for (const f of fills) {
+    const c = f.type === 'r' ? '#e0003c' : '#18b835';
+    ctx.fillStyle = ctx.strokeStyle = c;
+    ctx.globalAlpha = f.fill * glow;
+    ctx.fill(f.path);
+    ctx.lineWidth = 7;
+    ctx.globalAlpha = .09 * glow;
+    ctx.stroke(f.path);
+  }
+
+  // Particles
+  for (const p of particles) {
+    const k = ease(Math.min(Math.max((t - p.delay) / 1.6, 0), 1));
+    if (k <= 0) continue;
+    const x = p.sx + (p.x - p.sx) * k + Math.sin(t * p.speed + p.phase) * .8;
+    const y = p.sy + (p.y - p.sy) * k + Math.cos(t * p.speed + p.phase) * .8;
+    const twinkle = .75 + .25 * Math.sin(t * p.speed + p.phase);
+    ctx.globalAlpha = p.alpha * twinkle * k;
+    ctx.drawImage(p.img, x - p.size, y - p.size, p.size * 2, p.size * 2);
+  }
+
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
